@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AL✨ Scraper Companion</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: 'Courier New', monospace; 
+            background: #000; 
+            overflow: hidden;
+        }
+        .scraper-window {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            width: 320px;
+            background: linear-gradient(145deg, #0a0f1f, #1a1f2f);
+            border: 2px solid #00ffff;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.3);
+            z-index: 9999;
+        }
+        .header {
+            background: #00ffff;
+            color: #0a0f1f;
+            padding: 8px 12px;
+            cursor: move;
+            font-weight: bold;
+            border-radius: 8px 8px 0 0;
+            text-align: center;
+        }
+        .content {
+            padding: 15px;
+            color: #e0e0e0;
+        }
+        .field {
+            margin-bottom: 12px;
+        }
+        label {
+            display: block;
+            color: #00ffff;
+            font-size: 12px;
+            margin-bottom: 4px;
+        }
+        input, textarea, select {
+            width: 100%;
+            background: #1a1f2f;
+            border: 1px solid #00ffff;
+            color: #e0e0e0;
+            padding: 6px;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+        textarea {
+            height: 60px;
+            resize: vertical;
+        }
+        .scrape-btn {
+            width: 100%;
+            background: #00ff7f;
+            color: #0a0f1f;
+            border: none;
+            padding: 10px;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .scrape-btn:hover {
+            box-shadow: 0 0 15px #00ff7f;
+        }
+        .scrape-btn.success {
+            animation: glow 0.5s ease-in-out;
+        }
+        @keyframes glow {
+            0%, 100% { box-shadow: 0 0 15px #00ff7f; }
+            50% { box-shadow: 0 0 30px #00ff7f; }
+        }
+        .controls {
+            display: flex;
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .btn {
+            flex: 1;
+            background: #1a1f2f;
+            color: #00ffff;
+            border: 1px solid #00ffff;
+            padding: 6px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 11px;
+        }
+        .counter {
+            text-align: center;
+            color: #00ff7f;
+            font-size: 14px;
+            margin: 8px 0;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            z-index: 10000;
+        }
+        .modal-content {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: #0a0f1f;
+            border: 2px solid #00ffff;
+            border-radius: 10px;
+            padding: 20px;
+            max-width: 500px;
+            max-height: 400px;
+            overflow-y: auto;
+            color: #e0e0e0;
+        }
+        .capture-item {
+            background: #1a1f2f;
+            border: 1px solid #00ffff;
+            margin: 8px 0;
+            padding: 8px;
+            border-radius: 4px;
+        }
+        .delete-btn {
+            background: #ff4444;
+            color: white;
+            border: none;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 10px;
+            margin-top: 4px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div class="scraper-window" id="scraperWindow">
+        <div class="header" id="header">AL✨ Scraper Companion</div>
+        <div class="content">
+            <div class="field">
+                <label>URL:</label>
+                <input type="url" id="urlInput" placeholder="Paste page URL here...">
+            </div>
+            <div class="field">
+                <label>Visible Text (optional):</label>
+                <textarea id="textInput" placeholder="Paste page content if needed..."></textarea>
+            </div>
+            <div class="field">
+                <label>Category:</label>
+                <input type="text" id="categoryInput" placeholder="Optional tag...">
+            </div>
+            <div class="field">
+                <label>Format:</label>
+                <select id="formatSelect">
+                    <option value="json">JSON</option>
+                    <option value="md">Markdown</option>
+                    <option value="txt">Plain Text</option>
+                </select>
+            </div>
+            <button class="scrape-btn" id="scrapeBtn">Scrape Now</button>
+            <div class="counter">Captures: <span id="counter">0</span></div>
+            <div class="controls">
+                <button class="btn" id="viewBtn">View Captures</button>
+                <button class="btn" id="exportBtn">Export All</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="capturesModal">
+        <div class="modal-content">
+            <h3 style="color: #00ffff; margin-bottom: 15px;">Session Captures</h3>
+            <div id="capturesList"></div>
+            <button class="btn" onclick="closeModal()" style="margin-top: 15px;">Close</button>
+        </div>
+    </div>
+
+    <script>
+        let captures = [];
+        let dragOffset = { x: 0, y: 0 };
+        let isDragging = false;
+
+        document.addEventListener('DOMContentLoaded', function() {
+            updateCounter();
+            setupDragging();
+            setupEventListeners();
+        });
+
+        function setupDragging() {
+            const window = document.getElementById('scraperWindow');
+            const header = document.getElementById('header');
+            
+            header.addEventListener('mousedown', startDrag);
+            document.addEventListener('mousemove', drag);
+            document.addEventListener('mouseup', stopDrag);
+        }
+
+        function startDrag(e) {
+            isDragging = true;
+            const rect = document.getElementById('scraperWindow').getBoundingClientRect();
+            dragOffset.x = e.clientX - rect.left;
+            dragOffset.y = e.clientY - rect.top;
+        }
+
+        function drag(e) {
+            if (!isDragging) return;
+            const window = document.getElementById('scraperWindow');
+            window.style.left = (e.clientX - dragOffset.x) + 'px';
+            window.style.top = (e.clientY - dragOffset.y) + 'px';
+            window.style.right = 'auto';
+        }
+
+        function stopDrag() {
+            isDragging = false;
+        }
+
+        function setupEventListeners() {
+            document.getElementById('scrapeBtn').addEventListener('click', scrapeNow);
+            document.getElementById('viewBtn').addEventListener('click', viewCaptures);
+            document.getElementById('exportBtn').addEventListener('click', exportAll);
+        }
+
+        function scrapeNow() {
+            const url = document.getElementById('urlInput').value.trim();
+            const text = document.getElementById('textInput').value.trim();
+            const category = document.getElementById('categoryInput').value.trim() || 'manual';
+            const format = document.getElementById('formatSelect').value;
+            
+            if (!url) {
+                alert('Please enter a URL');
+                return;
+            }
+            
+            const title = extractTitle(url);
+            const timestamp = new Date().toISOString();
+            
+            const capture = {
+                id: Date.now(),
+                url: url,
+                title: title,
+                timestamp: timestamp,
+                source_type: 'website',
+                category: category,
+                content: text || 'Content captured from: ' + url,
+                format: format
+            };
+            
+            captures.push(capture);
+            updateCounter();
+            showSuccess();
+            clearInputs();
+        }
+
+        function extractTitle(url) {
+            try {
+                const urlObj = new URL(url);
+                return urlObj.hostname.replace('www.', '') + ' - ' + urlObj.pathname.split('/').pop() || 'Page';
+            } catch {
+                return 'Captured Page';
+            }
+        }
+
+        function showSuccess() {
+            const btn = document.getElementById('scrapeBtn');
+            btn.classList.add('success');
+            setTimeout(() => btn.classList.remove('success'), 500);
+        }
+
+        function clearInputs() {
+            document.getElementById('textInput').value = '';
+        }
+
+        function updateCounter() {
+            document.getElementById('counter').textContent = captures.length;
+        }
+
+        function viewCaptures() {
+            const modal = document.getElementById('capturesModal');
+            const list = document.getElementById('capturesList');
+            
+            list.innerHTML = '';
+            
+            if (captures.length === 0) {
+                list.innerHTML = '<p style="color: #888;">No captures yet</p>';
+            } else {
+                captures.forEach(capture => {
+                    const item = document.createElement('div');
+                    item.className = 'capture-item';
+                    item.innerHTML = `
+                        <div style="color: #00ffff; font-weight: bold;">${capture.title}</div>
+                        <div style="font-size: 11px; color: #888;">${capture.url}</div>
+                        <div style="font-size: 11px; color: #888;">Format: ${capture.format.toUpperCase()} | ${new Date(capture.timestamp).toLocaleString()}</div>
+                        <button class="delete-btn" onclick="deleteCapture(${capture.id})">Delete</button>
+                    `;
+                    list.appendChild(item);
+                });
+            }
+            
+            modal.style.display = 'block';
+        }
+
+        function deleteCapture(id) {
+            captures = captures.filter(c => c.id !== id);
+            updateCounter();
+            viewCaptures();
+        }
+
+        function closeModal() {
+            document.getElementById('capturesModal').style.display = 'none';
+        }
+
+        function exportAll() {
+            if (captures.length === 0) {
+                alert('No captures to export');
+                return;
+            }
+            
+            const zip = new JSZip();
+            const kbFolder = zip.folder('kb').folder('general');
+            
+            captures.forEach(capture => {
+                const filename = `${capture.id}_${sanitizeFilename(capture.title)}`;
+                const content = formatContent(capture);
+                kbFolder.file(`${filename}.${capture.format}`, content);
+            });
+            
+            zip.generateAsync({type: 'blob'}).then(function(content) {
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(content);
+                link.download = `al_scraper_export_${new Date().toISOString().split('T')[0]}.zip`;
+                link.click();
+                
+                captures = [];
+                updateCounter();
+                alert('Export complete! Captures cleared.');
+            });
+        }
+
+        function sanitizeFilename(str) {
+            return str.replace(/[^a-z0-9]/gi, '_').toLowerCase().substring(0, 50);
+        }
+
+        function formatContent(capture) {
+            switch(capture.format) {
+                case 'json':
+                    return JSON.stringify(capture, null, 2);
+                case 'md':
+                    return `# ${capture.title}\n**URL:** ${capture.url}\n**Date:** ${capture.timestamp}\n**Source Type:** ${capture.source_type}\n**Category:** ${capture.category}\n\n---\n${capture.content}`;
+                case 'txt':
+                    return `${capture.title}\n${capture.url}\n${capture.timestamp}\n---\n${capture.content}`;
+                default:
+                    return capture.content;
+            }
+        }
+    </script>
+</body>
+</html>
